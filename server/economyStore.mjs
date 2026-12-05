@@ -22,9 +22,37 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MAX_CATCHUP_DAYS = 7;
+const HIKLAND_MAX_EVENTS = 100;
+const HIKLAND_MAX_DELTA = 100000;
+const HIKLAND_MAX_IMPORT = 100000;
+const HIKLAND_DAILY_CAP = 100000;
 
 function nowMs() {
   return Date.now();
+}
+
+function hiklandEventId(value) {
+  if (typeof value !== "string") {
+    return "";
+  }
+  const clean = value.trim();
+  return clean.length > 0 && clean.length <= 96 ? clean : "";
+}
+
+function hiklandDelta(value) {
+  const amount = Math.trunc(Number(value));
+  if (!Number.isFinite(amount) || amount === 0) {
+    return 0;
+  }
+  return Math.max(-HIKLAND_MAX_DELTA, Math.min(HIKLAND_MAX_DELTA, amount));
+}
+
+function hiklandReason(value) {
+  if (typeof value !== "string") {
+    return "evento";
+  }
+  const clean = value.trim().toLowerCase();
+  return /^[a-z0-9_.:-]{1,48}$/.test(clean) ? clean : "evento";
 }
 
 function parseJson(value) {
@@ -611,6 +639,144 @@ export function createEconomyStore({
     return { wallet, contracts, transactions };
   }
 
+  async function importHiklandBalance(
+    userId,
+    { balance = 0, now = nowMs() } = {},
+  ) {
+    if (!db.isAvailable()) {
+      throw httpError("La economía requiere la base de datos", 503);
+    }
+    const id = Number(userId);
+    const amount = Math.max(
+      0,
+      Math.min(HIKLAND_MAX_IMPORT, Math.trunc(Number(balance)) || 0),
+    );
+    await ensureWallet(id);
+
+    return db.transaction(async (connection) => {
+      const [claim] = await connection.execute(
+        `INSERT IGNORE INTO economy_claims (user_id, kind, ref_id, created_at)
+         VALUES (?, 'hikland_import', 'v1', ?)`,
+        [id, now],
+      );
+      const [walletRows] = await connection.execute(
+        "SELECT drac_coins, prestige FROM economy_wallets WHERE user_id = ? FOR UPDATE",
+        [id],
+      );
+      let wallet = walletRow(walletRows[0]);
+      if (Number(claim.affectedRows) === 0) {
+        return { imported: false, reason: "already_imported", wallet };
+      }
+      if (amount <= 0) {
+        return { imported: false, reason: "empty_balance", wallet };
+      }
+      wallet = {
+        ...wallet,
+        dracCoins: await adjustWallet(connection, id, "drac", amount, {
+          reason: "hikland_import",
+          refType: "hikland",
+          refId: "v1",
+          now,
+        }),
+      };
+      return { imported: true, amount, wallet };
+    });
+  }
+
+  async function syncHiklandEvents(userId, events, { now = nowMs() } = {}) {
+    if (!db.isAvailable()) {
+      throw httpError("La economía requiere la base de datos", 503);
+    }
+    if (!Array.isArray(events)) {
+      throw httpError("events debe ser una lista", 400);
+    }
+    const id = Number(userId);
+    const list = events.slice(0, HIKLAND_MAX_EVENTS);
+    await ensureWallet(id);
+
+    return db.transaction(async (connection) => {
+      const [walletRows] = await connection.execute(
+        "SELECT drac_coins, prestige FROM economy_wallets WHERE user_id = ? FOR UPDATE",
+        [id],
+      );
+      let wallet = walletRow(walletRows[0]);
+      const start = economyDayKey(now) * DAY_MS;
+      const [usedRows] = await connection.execute(
+        `SELECT COALESCE(SUM(amount), 0) AS total
+         FROM economy_transactions
+         WHERE user_id = ? AND currency = 'drac'
+           AND reason LIKE 'hikland:%' AND created_at >= ?`,
+        [id, start],
+      );
+      let earnedToday = Math.max(0, Number(usedRows[0]?.total) || 0);
+      const applied = [];
+      const skipped = [];
+
+      for (const raw of list) {
+        const event = raw && typeof raw === "object" ? raw : {};
+        const refId = hiklandEventId(event.id);
+        if (!refId) {
+          skipped.push({ id: null, reason: "invalid_id" });
+          continue;
+        }
+        const delta = hiklandDelta(event.delta);
+        if (delta === 0) {
+          skipped.push({ id: refId, reason: "zero_delta" });
+          continue;
+        }
+
+        const [claim] = await connection.execute(
+          `INSERT IGNORE INTO economy_claims (user_id, kind, ref_id, created_at)
+           VALUES (?, 'hikland_event', ?, ?)`,
+          [id, refId, now],
+        );
+        if (Number(claim.affectedRows) === 0) {
+          skipped.push({ id: refId, reason: "claimed" });
+          continue;
+        }
+
+        let appliedDelta = delta;
+        if (delta > 0) {
+          const remaining = Math.max(0, HIKLAND_DAILY_CAP - earnedToday);
+          appliedDelta = Math.min(delta, remaining);
+          if (appliedDelta <= 0) {
+            skipped.push({ id: refId, reason: "daily_cap" });
+            continue;
+          }
+        } else if (wallet.dracCoins + appliedDelta < 0) {
+          appliedDelta = -wallet.dracCoins;
+          if (appliedDelta === 0) {
+            skipped.push({ id: refId, reason: "insufficient_funds" });
+            continue;
+          }
+        }
+
+        const reason = hiklandReason(event.reason);
+        wallet = {
+          ...wallet,
+          dracCoins: await adjustWallet(
+            connection,
+            id,
+            "drac",
+            appliedDelta,
+            {
+              reason: `hikland:${reason}`,
+              refType: "hikland_event",
+              refId,
+              now,
+            },
+          ),
+        };
+        if (appliedDelta > 0) {
+          earnedToday += appliedDelta;
+        }
+        applied.push({ id: refId, delta: appliedDelta, reason });
+      }
+
+      return { ok: true, wallet, applied, skipped };
+    });
+  }
+
   return {
     init,
     listProducts,
@@ -627,6 +793,8 @@ export function createEconomyStore({
     listContracts,
     listTransactions,
     summary,
+    importHiklandBalance,
+    syncHiklandEvents,
     getProduct,
     publicProduct,
     applyGrantsToSave,

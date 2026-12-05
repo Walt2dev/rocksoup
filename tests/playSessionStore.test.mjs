@@ -66,5 +66,44 @@ test("sin sesiones devuelve ceros y rango válido", () => {
   assert.equal(stats.uniquePlayers, 0);
   assert.equal(stats.totalMs, 0);
   assert.deepEqual(stats.byDay, []);
+  assert.deepEqual(stats.byGame, []);
   assert.deepEqual(stats.topPlayers, []);
+});
+
+test("desglosa el tiempo por juego y por jugador", () => {
+  const rows = [
+    {
+      user_id: 1,
+      game: "hikland.aventura",
+      player_name: "Adra",
+      connected_at: NOW - 30 * 60 * 1000,
+      disconnected_at: NOW - 20 * 60 * 1000,
+      duration_ms: 10 * 60 * 1000,
+    },
+    {
+      user_id: 1,
+      game: "hikland.rally",
+      player_name: "Adra",
+      connected_at: NOW - 15 * 60 * 1000,
+      disconnected_at: NOW - 10 * 60 * 1000,
+      duration_ms: 5 * 60 * 1000,
+    },
+    {
+      user_id: 2,
+      game: "rocksoup",
+      player_name: "Beto",
+      connected_at: NOW - 8 * 60 * 1000,
+      disconnected_at: NOW - 3 * 60 * 1000,
+      duration_ms: 5 * 60 * 1000,
+    },
+  ];
+
+  const stats = aggregatePlaySessions(rows, { days: 7, now: NOW });
+  assert.equal(stats.byGame.length, 3);
+  assert.equal(stats.byGame[0].game, "hikland.aventura");
+  assert.equal(stats.byGame[0].totalMs, 10 * 60 * 1000);
+
+  const adra = stats.topPlayers.find((player) => player.name === "Adra");
+  assert.equal(adra.byGame["hikland.aventura"], 10 * 60 * 1000);
+  assert.equal(adra.byGame["hikland.rally"], 5 * 60 * 1000);
 });

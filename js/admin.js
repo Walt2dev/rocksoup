@@ -27,8 +27,10 @@ const el = {
   started: document.getElementById("admin-started"),
   event: document.getElementById("admin-event"),
   host: document.getElementById("admin-host"),
+  registered: document.getElementById("admin-registered"),
   players: document.getElementById("admin-players"),
   activity: document.getElementById("admin-activity"),
+  games: document.getElementById("admin-games"),
   topPlayers: document.getElementById("admin-top-players"),
   purchases: document.getElementById("admin-purchases"),
   purchaseTotals: document.getElementById("admin-purchase-totals"),
@@ -96,6 +98,34 @@ function formatEconomyAmount(amount, currency = "drac") {
   const labels = { drac: "DracCoins", prestige: "Prestigio", essence: "Esencias" };
   const value = Number(amount) || 0;
   return `${value.toLocaleString("es-MX")} ${labels[currency] ?? currency}`;
+}
+
+const GAME_LABELS = {
+  "hikland.aventura": "Aventura",
+  "hikland.rally": "Rally",
+  "hikland.clasicos": "Clásicos",
+  "hikland.multijugador": "Multijugador",
+  "hikland.taller": "Taller",
+  rocksoup: "Rocksoup",
+};
+
+function gameLabel(game) {
+  return GAME_LABELS[game] ?? game;
+}
+
+function formatGameBreakdown(byGame) {
+  if (!byGame || typeof byGame !== "object") {
+    return "-";
+  }
+  const parts = Object.entries(byGame)
+    .map(([game, stats]) => ({
+      game,
+      totalMs: Math.max(0, Number(stats?.totalMs) || 0),
+    }))
+    .filter((entry) => entry.totalMs > 0)
+    .sort((a, b) => b.totalMs - a.totalMs)
+    .map((entry) => `${gameLabel(entry.game)}: ${formatDuration(entry.totalMs)}`);
+  return parts.length > 0 ? parts.join(" · ") : "-";
 }
 
 function formatDateTime(timestamp) {
@@ -268,6 +298,34 @@ function renderStats(data) {
     ],
     byDay,
     "Sin actividad en el rango.",
+  );
+
+  renderTable(
+    el.games,
+    [
+      { label: "Juego", value: (row) => gameLabel(row.game) },
+      { label: "Sesiones", value: (row) => row.sessions },
+      { label: "Únicos", value: (row) => row.uniquePlayers },
+      { label: "Tiempo total", value: (row) => formatDuration(row.totalMs) },
+      { label: "Tiempo medio", value: (row) => formatDuration(row.avgMs) },
+    ],
+    Array.isArray(play.byGame) ? play.byGame : [],
+    "Sin actividad por juego en el rango.",
+  );
+
+  renderTable(
+    el.registered,
+    [
+      { label: "Jugador", value: (row) => row.displayName },
+      { label: "Correo", value: (row) => row.email || "-" },
+      { label: "DracCoins", value: (row) => formatEconomyAmount(row.dracCoins) },
+      { label: "Prestigio", value: (row) => row.prestige },
+      { label: "Sesiones", value: (row) => row.sessions },
+      { label: "Tiempo total", value: (row) => formatDuration(row.totalMs) },
+      { label: "Desglose", value: (row) => formatGameBreakdown(row.byGame) },
+    ],
+    Array.isArray(data?.players) ? data.players : [],
+    "Sin jugadores registrados.",
   );
 
   renderTable(

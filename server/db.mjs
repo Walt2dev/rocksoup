@@ -398,6 +398,51 @@ export function createDatabase({ env = process.env, logger = console } = {}) {
               );
             }
             try {
+              const [gameColumns] = await candidate.query(
+                `SELECT COLUMN_NAME
+                 FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE()
+                   AND TABLE_NAME = 'play_sessions'
+                   AND COLUMN_NAME = 'game'
+                 LIMIT 1`,
+              );
+              if (!Array.isArray(gameColumns) || gameColumns.length === 0) {
+                await candidate.query(
+                  "ALTER TABLE play_sessions ADD COLUMN game VARCHAR(32) NOT NULL DEFAULT 'rocksoup' AFTER user_id",
+                );
+              }
+              const [keyColumns] = await candidate.query(
+                `SELECT COLUMN_NAME
+                 FROM information_schema.COLUMNS
+                 WHERE TABLE_SCHEMA = DATABASE()
+                   AND TABLE_NAME = 'play_sessions'
+                   AND COLUMN_NAME = 'client_key'
+                 LIMIT 1`,
+              );
+              if (!Array.isArray(keyColumns) || keyColumns.length === 0) {
+                await candidate.query(
+                  "ALTER TABLE play_sessions ADD COLUMN client_key VARCHAR(64) NULL AFTER game",
+                );
+              }
+              const [gameIndexes] = await candidate.query(
+                `SELECT INDEX_NAME
+                 FROM information_schema.STATISTICS
+                 WHERE TABLE_SCHEMA = DATABASE()
+                   AND TABLE_NAME = 'play_sessions'
+                   AND INDEX_NAME = 'idx_play_game'
+                 LIMIT 1`,
+              );
+              if (!Array.isArray(gameIndexes) || gameIndexes.length === 0) {
+                await candidate.query(
+                  "ALTER TABLE play_sessions ADD INDEX idx_play_game (game, connected_at)",
+                );
+              }
+            } catch (error) {
+              logger.warn?.(
+                `[DB] No se pudo preparar play_sessions.game: ${error.message}`,
+              );
+            }
+            try {
               await candidate.query(
                 `INSERT IGNORE INTO economy_wallets
                    (user_id, drac_coins, prestige, updated_at)

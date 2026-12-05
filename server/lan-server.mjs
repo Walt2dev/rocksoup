@@ -448,6 +448,7 @@ const apiHandler = createApiHandler({
   mailer,
   rankingStore,
   clanStore,
+  playSessionStore,
   readRequestBody,
 });
 
@@ -1983,6 +1984,7 @@ const server = createServer(async (req, res) => {
           todayPurchaseRows,
           subscriptionRows,
           play,
+          players,
           ranking,
           clans,
         ] = await Promise.all([
@@ -2035,6 +2037,7 @@ const server = createServer(async (req, res) => {
              ORDER BY plan_key ASC, status ASC`,
           ),
           playSessionStore.rangeStats({ days, now }),
+          playSessionStore.userStats({ days, now }),
           rankingStore.top(50).catch(() => []),
           clanStore.listClans().catch(() => []),
         ]);
@@ -2094,6 +2097,7 @@ const server = createServer(async (req, res) => {
               newInRange: Number(newUsersRows[0]?.total) || 0,
             },
             play,
+            players,
             purchases: {
               today: {
                 count: Number(todayPurchaseRows[0]?.count) || 0,

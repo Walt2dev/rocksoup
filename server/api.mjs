@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+
 import {
   clearSessionCookie,
   sessionCookie,
@@ -7,6 +9,21 @@ import { grantsAreEmpty, mergeGrants } from "./grants.mjs";
 import { isPrivateHostname } from "../js/net/wsUrl.js";
 
 const MAX_LOGIN_BODY = 16 * 1024;
+const HIKLAND_GAMES = new Set([
+  "hikland.aventura",
+  "hikland.rally",
+  "hikland.clasicos",
+  "hikland.multijugador",
+  "hikland.taller",
+]);
+const DEFAULT_HIKLAND_ORIGINS = [
+  "https://hikland.xyz",
+  "https://www.hikland.xyz",
+];
+
+function hiklandGame(value) {
+  return HIKLAND_GAMES.has(value) ? value : "hikland.aventura";
+}
 
 function sendJson(res, status, data, headers = {}) {
   res.writeHead(status, {
@@ -33,6 +50,13 @@ function originFrom(value) {
   }
 }
 
+function originList(value) {
+  return String(value ?? "")
+    .split(",")
+    .map((entry) => originFrom(entry.trim()))
+    .filter(Boolean);
+}
+
 function isAllowedOrigin(origin, req, env) {
   if (!origin) {
     return true;
@@ -41,6 +65,12 @@ function isAllowedOrigin(origin, req, env) {
     originFrom(env.PUBLIC_BASE_URL) ??
     originFrom(`https://${env.PUBLIC_HOST ?? ""}`);
   if (publicOrigin && origin === publicOrigin) {
+    return true;
+  }
+  const configuredOrigins = originList(env.HIKLAND_ORIGINS);
+  const hiklandOrigins =
+    configuredOrigins.length > 0 ? configuredOrigins : DEFAULT_HIKLAND_ORIGINS;
+  if (hiklandOrigins.includes(origin)) {
     return true;
   }
   try {
@@ -76,6 +106,7 @@ export function createApiHandler({
   mailer = null,
   rankingStore = null,
   clanStore = null,
+  playSessionStore = null,
   env = process.env,
   logger = console,
   readRequestBody,
@@ -474,6 +505,92 @@ export function createApiHandler({
 
       if (pathname === "/api/economy/daily" && req.method === "POST") {
         await economyDaily(req, res);
+        return true;
+      }
+
+      if (pathname === "/api/economy/hikland/import" && req.method === "POST") {
+        const { user } = await requireUser(req);
+        const body = await readJson(req, 8 * 1024);
+        const result = await economyStore.importHiklandBalance(user.id, {
+          balance: body.balance,
+        });
+        sendJson(res, 200, result);
+        return true;
+      }
+
+      if (pathname === "/api/economy/hikland/sync" && req.method === "POST") {
+        const { user } = await requireUser(req);
+        const body = await readJson(req, 256 * 1024);
+        const result = await economyStore.syncHiklandEvents(
+          user.id,
+          body.events,
+        );
+        sendJson(res, 200, result);
+        return true;
+      }
+
+      if (pathname === "/api/hikland/session/start" && req.method === "POST") {
+        if (!playSessionStore) {
+          sendJson(res, 503, { error: "Sesiones de juego no disponibles" });
+          return true;
+        }
+        const { user } = await requireUser(req, { allowMissing: true });
+        const body = await readJson(req, 8 * 1024);
+        const game = hiklandGame(body.game);
+        const sessionKey = randomUUID();
+        const sessionId = await playSessionStore.start({
+          userId: user?.id ?? null,
+          playerName:
+            body.playerName || user?.displayName || user?.email || "Invitado",
+          game,
+          clientKey: sessionKey,
+        });
+        sendJson(res, 201, { sessionId, sessionKey, game });
+        return true;
+      }
+
+      if (
+        pathname === "/api/hikland/session/heartbeat" &&
+        req.method === "POST"
+      ) {
+        if (!playSessionStore) {
+          sendJson(res, 503, { error: "Sesiones de juego no disponibles" });
+          return true;
+        }
+        const body = await readJson(req, 8 * 1024);
+        const sessionKey =
+          typeof body.sessionKey === "string" ? body.sessionKey : "";
+        if (!sessionKey) {
+          sendJson(res, 400, { error: "sessionKey requerido" });
+          return true;
+        }
+        const ok = await playSessionStore.touch(
+          Number(body.sessionId) || null,
+          Date.now(),
+          sessionKey,
+        );
+        sendJson(res, 200, { ok });
+        return true;
+      }
+
+      if (pathname === "/api/hikland/session/end" && req.method === "POST") {
+        if (!playSessionStore) {
+          sendJson(res, 503, { error: "Sesiones de juego no disponibles" });
+          return true;
+        }
+        const body = await readJson(req, 8 * 1024);
+        const sessionKey =
+          typeof body.sessionKey === "string" ? body.sessionKey : "";
+        if (!sessionKey) {
+          sendJson(res, 400, { error: "sessionKey requerido" });
+          return true;
+        }
+        const ok = await playSessionStore.finish(
+          Number(body.sessionId) || null,
+          Date.now(),
+          sessionKey,
+        );
+        sendJson(res, 200, { ok });
         return true;
       }
 
