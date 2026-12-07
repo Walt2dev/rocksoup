@@ -328,6 +328,7 @@ export function createApiHandler({
       if (pathname === "/api/health" && req.method === "GET") {
         sendJson(res, 200, {
           ok: true,
+          build: "2026-12-07-admin-stats",
           db: db.isAvailable(),
           auth: authStore.isConfigured,
           economy: { enabled: true, db: db.isAvailable() },

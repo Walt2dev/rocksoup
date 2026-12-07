@@ -26,7 +26,13 @@ function realSecret(value) {
 }
 
 export function getAdminSecrets(env = process.env) {
-  const values = [env.ADMIN_P2P, env.ADMIN_PASSWORD, env.ADMIN_TOKEN]
+  const values = [
+    env.ADMIN_P2P,
+    env.ADMIN_PASSWORD,
+    env.ADMIN_TOKEN,
+    env.CLAVE_ESTADISTICAS,
+    env.clave_estadisticas,
+  ]
     .map(realSecret)
     .filter(Boolean);
   return [...new Set(values)];
@@ -36,14 +42,17 @@ export function describeAdminSecrets(env = process.env) {
   const p2p = realSecret(env.ADMIN_P2P);
   const password = realSecret(env.ADMIN_PASSWORD);
   const token = realSecret(env.ADMIN_TOKEN);
+  const stats = realSecret(env.CLAVE_ESTADISTICAS || env.clave_estadisticas);
   return {
     p2pConfigured: Boolean(p2p),
     passwordConfigured: Boolean(password),
     tokenConfigured: Boolean(token),
+    statsKeyConfigured: Boolean(stats),
     p2pLength: p2p.length,
     passwordLength: password.length,
     tokenLength: token.length,
-    acceptedCount: new Set([p2p, password, token].filter(Boolean)).size,
+    statsKeyLength: stats.length,
+    acceptedCount: new Set([p2p, password, token, stats].filter(Boolean)).size,
   };
 }
 

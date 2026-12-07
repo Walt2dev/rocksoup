@@ -57,7 +57,7 @@ try {
       "MySQL conectado",
       health.data?.db
         ? ""
-        : "revisa los logs del servidor o /api/admin/diagnose con ADMIN_TOKEN",
+        : "revisa los logs del servidor o /api/admin/diagnose con ADMIN_TOKEN o CLAVE_ESTADISTICAS",
     );
     line(health.data?.auth === true, "Google configurado");
     line(

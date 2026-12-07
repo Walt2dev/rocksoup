@@ -55,8 +55,8 @@ Abre `http://localhost:3000` en el equipo anfitrión o la URL del despliegue.
 ### Panel de administración
 
 - Disponible en `/admin`.
-- Pide una **clave de administración** (`ADMIN_PASSWORD` o `ADMIN_TOKEN`);
-  sin clave la ruta y la API devuelven 404.
+- Pide una **clave de administración** (`ADMIN_PASSWORD`, `ADMIN_TOKEN` o
+  `CLAVE_ESTADISTICAS`); sin clave la ruta y la API devuelven 404.
 - Muestra conectados, salud, posición, tiempo conectado, evento y TOP del
   ranking. Se actualiza cada 2 segundos.
 - Incluye un resumen de jugadores únicos, tiempo jugado, compras con DracCoins y
@@ -256,6 +256,7 @@ duplicar carpetas. Para una futura actualización, cambia `v7` por `v8` en
 - `ADMIN_P2P`: clave alternativa para entrar a `/admin`.
 - `ADMIN_PASSWORD`: clave para entrar a `/admin` (recomendada).
 - `ADMIN_TOKEN`: token alternativo para `/admin` y scripts.
+- `CLAVE_ESTADISTICAS`: clave alternativa para entrar a `/admin` y ver las estadísticas de jugadores.
 - `WORLD_ID`: identificador del mundo persistente (`main` por defecto).
 - `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_DATABASE`.
 - `MYSQL_SSL`, `MYSQL_SSL_CA`, `MYSQL_CONNECTION_LIMIT`.
@@ -306,7 +307,7 @@ página con `?ws=host:puerto`.
    PUBLIC_BASE_URL=https://rocksoup.xyz
    GOOGLE_CLIENT_ID=...
    ```
-   Mantén tus variables de MySQL y `ADMIN_TOKEN`.
+   Mantén tus variables de MySQL y `ADMIN_TOKEN` o `CLAVE_ESTADISTICAS`.
 3. Reinicia la aplicación Node desde el panel de GoDaddy.
 4. Verifica:
    ```text

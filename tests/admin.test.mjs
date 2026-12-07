@@ -3,8 +3,10 @@ import assert from "node:assert/strict";
 
 import {
   adminAuthorized,
+  adminAuthorizedAny,
   bearerToken,
   buildAdminSnapshot,
+  getAdminSecrets,
   getAdminToken,
   isAdminConfigured,
 } from "../server/admin.mjs";
@@ -20,6 +22,15 @@ test("ADMIN_TOKEN se lee y valida", () => {
   assert.equal(adminAuthorized("secreto", "otro"), false);
   assert.equal(adminAuthorized("", "secreto"), false);
   assert.equal(adminAuthorized("secreto", ""), false);
+});
+
+test("CLAVE_ESTADISTICAS se acepta como clave de administración", () => {
+  const env = { CLAVE_ESTADISTICAS: "  estadisticas-2026  " };
+  assert.equal(isAdminConfigured(env), true);
+  assert.equal(getAdminToken(env), "estadisticas-2026");
+  assert.equal(adminAuthorizedAny(getAdminSecrets(env), "estadisticas-2026"), true);
+  assert.equal(adminAuthorizedAny(getAdminSecrets(env), "otra"), false);
+  assert.equal(adminAuthorizedAny(getAdminSecrets(env), ""), false);
 });
 
 test("bearerToken extrae el token del header", () => {
