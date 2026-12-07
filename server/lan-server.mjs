@@ -2628,6 +2628,7 @@ const server = createServer(async (req, res) => {
       "/v8/css/",
       "/v8/characters/",
       "/v8/packs/",
+      "/v9/js/",
     ];
     const versioned = versionedPrefixes.find((prefix) =>
       pathname.startsWith(prefix),

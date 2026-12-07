@@ -244,8 +244,8 @@ deploy se vea al instante, las páginas cargan los assets bajo el prefijo
 - `/v8/packs/...`
 
 El servidor Node mapea ese prefijo a los archivos reales, así que no hay que
-duplicar carpetas. Para una futura actualización, cambia `v7` por `v8` en
-`index.html`, `admin.html` y `versionedPrefixes` de
+duplicar carpetas. Para una futura actualización, sube el prefijo de versión
+(por ejemplo `v8` a `v9`) en `index.html`, `admin.html` y `versionedPrefixes` de
 `server/lan-server.mjs`, o purga la caché de Cloudflare.
 
 ## Variables de entorno útiles
