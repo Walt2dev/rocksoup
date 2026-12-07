@@ -106,4 +106,12 @@ test("desglosa el tiempo por juego y por jugador", () => {
   const adra = stats.topPlayers.find((player) => player.name === "Adra");
   assert.equal(adra.byGame["hikland.aventura"], 10 * 60 * 1000);
   assert.equal(adra.byGame["hikland.rally"], 5 * 60 * 1000);
+  assert.equal(adra.firstAt, NOW - 30 * 60 * 1000);
+  assert.equal(adra.lastAt, NOW - 10 * 60 * 1000);
+  assert.equal(adra.lastGame, "hikland.rally");
+
+  const beto = stats.topPlayers.find((player) => player.name === "Beto");
+  assert.equal(beto.firstAt, NOW - 8 * 60 * 1000);
+  assert.equal(beto.lastAt, NOW - 3 * 60 * 1000);
+  assert.equal(beto.lastGame, "rocksoup");
 });

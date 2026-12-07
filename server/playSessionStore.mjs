@@ -62,6 +62,7 @@ export function aggregatePlaySessions(rows, { days = 7, since, now = Date.now() 
   for (const row of list) {
     const connectedAt = Number(row.connected_at) || 0;
     const disconnectedAt = Number(row.disconnected_at) || 0;
+    const endedAt = disconnectedAt > 0 ? disconnectedAt : Math.max(connectedAt, now);
     const duration = disconnectedAt > 0
       ? Math.max(0, Number(row.duration_ms) || disconnectedAt - connectedAt)
       : Math.max(0, now - connectedAt);
@@ -101,10 +102,20 @@ export function aggregatePlaySessions(rows, { days = 7, since, now = Date.now() 
       sessions: 0,
       totalMs: 0,
       byGame: {},
+      firstAt: connectedAt || endedAt,
+      lastAt: endedAt,
+      lastGame: game,
     };
     playerEntry.sessions += 1;
     playerEntry.totalMs += duration;
     playerEntry.byGame[game] = (playerEntry.byGame[game] || 0) + duration;
+    if (connectedAt && (!playerEntry.firstAt || connectedAt < playerEntry.firstAt)) {
+      playerEntry.firstAt = connectedAt;
+    }
+    if (endedAt && endedAt >= (playerEntry.lastAt || 0)) {
+      playerEntry.lastAt = endedAt;
+      playerEntry.lastGame = game;
+    }
     playerMap.set(uniqueKey, playerEntry);
   }
 

@@ -128,6 +128,37 @@ function formatGameBreakdown(byGame) {
   return parts.length > 0 ? parts.join(" · ") : "-";
 }
 
+function gameDisplay(game) {
+  const key = String(game || "");
+  if (key.startsWith("hikland.")) {
+    return `Hikland · ${gameLabel(key)}`;
+  }
+  return gameLabel(key);
+}
+
+function formatPlatformBreakdown(byGame) {
+  if (!byGame || typeof byGame !== "object") {
+    return "-";
+  }
+  const totals = {};
+  for (const [game, value] of Object.entries(byGame)) {
+    const ms = typeof value === "number"
+      ? value
+      : Math.max(0, Number(value?.totalMs) || 0);
+    if (ms <= 0) {
+      continue;
+    }
+    const platform = String(game || "").startsWith("hikland.")
+      ? "Hikland"
+      : gameLabel(game);
+    totals[platform] = (totals[platform] || 0) + ms;
+  }
+  const parts = Object.entries(totals)
+    .sort((a, b) => b[1] - a[1])
+    .map(([name, ms]) => `${name}: ${formatDuration(ms)}`);
+  return parts.length > 0 ? parts.join(" · ") : "-";
+}
+
 function formatDateTime(timestamp) {
   if (!timestamp) {
     return "-";
@@ -332,8 +363,13 @@ function renderStats(data) {
     el.topPlayers,
     [
       { label: "Jugador", value: (row) => row.name },
+      { label: "Juego(s)", value: (row) => formatPlatformBreakdown(row.byGame) },
       { label: "Sesiones", value: (row) => row.sessions },
       { label: "Tiempo total", value: (row) => formatDuration(row.totalMs) },
+      {
+        label: "Última sesión",
+        value: (row) => `${formatDateTime(row.lastAt)}${row.lastGame ? " · " + gameDisplay(row.lastGame) : ""}`,
+      },
     ],
     Array.isArray(play.topPlayers) ? play.topPlayers : [],
     "Sin sesiones registradas.",
